@@ -1,6 +1,7 @@
 import 'package:core_contract/core_contract.dart';
 import 'package:flutter/material.dart';
 
+import 'chat_history_page.dart';
 import 'chat_page.dart';
 
 /// 对话模块。
@@ -28,6 +29,7 @@ class ChatModule implements AppModule {
   @override
   List<RouteSpec> get routes => const <RouteSpec>[
         RouteSpec(path: '/chat', builder: _buildPage, isHome: true),
+        RouteSpec(path: '/chat/history', builder: _buildHistoryPage),
       ];
 
   @override
@@ -37,6 +39,8 @@ class ChatModule implements AppModule {
 }
 
 Widget _buildPage(BuildContext context) => const ChatPage();
+
+Widget _buildHistoryPage(BuildContext context) => const ChatHistoryPage();
 
 /// 全项目唯一的对话模块实例，在 composition_root 里被装配。
 const AppModule chatModule = ChatModule();

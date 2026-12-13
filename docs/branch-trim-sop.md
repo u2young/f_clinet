@@ -12,18 +12,19 @@
 
 ---
 
-## 1. 删除一个模块的 6 步
+## 1. 删除一个模块的 7 步
 
 以删除 `feature_chat` 为例。
 
 | 步骤 | 操作 | 验证方式 |
 |---|---|---|
 | 1 | 删除 `packages/feature_chat/` 整个目录 | 目录不存在 |
-| 2 | 删除 `apps/shell/pubspec.yaml` 里对应的 path 依赖 | `flutter pub get` 成功 |
-| 3 | 删除 `apps/shell/lib/composition_root.dart` 里该模块的 import 与列表元素 | 文件内搜不到 `feature_chat` / `chatModule` |
-| 4 | 删除该模块的测试 / golden 文件（若有独立目录） | `flutter test` 无缺失引用 |
-| 5 | `dart run tool/check_boundaries.dart` 然后 `flutter analyze` | 退出码 0，0 处违规，0 issue |
-| 6 | `flutter build windows --release` | 构建成功，无 `undefined` / `not found` 报错 |
+| 2 | 从根 `pubspec.yaml` 的 `workspace:` 列表里删掉 `packages/feature_chat` | `flutter pub get` 成功（pub workspace 要求成员目录必须存在） |
+| 3 | 删除 `apps/shell/pubspec.yaml` 里对应的 path 依赖 | `flutter pub get` 成功 |
+| 4 | 删除 `apps/shell/lib/composition_root.dart` 里该模块的 import 与列表元素 | 文件内搜不到 `feature_chat` / `chatModule` |
+| 5 | 删除该模块的测试 / golden 文件（若有独立目录） | `flutter test` 无缺失引用 |
+| 6 | `dart run tool/check_boundaries.dart` 然后 `flutter analyze` | 退出码 0，0 处违规，0 issue |
+| 7 | `flutter build windows --release` | 构建成功，无 `undefined` / `not found` 报错 |
 
 ### 不要漏掉的三类残链
 

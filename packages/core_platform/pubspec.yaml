@@ -6,3 +6,11 @@ resolution: workspace
 
 environment:
   sdk: ^3.6.0
+
+dependencies:
+  core_contract:
+    path: ../core_contract
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

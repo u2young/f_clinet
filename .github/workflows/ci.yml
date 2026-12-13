@@ -1,0 +1,38 @@
+name: ci
+
+# P1 草案：只做最便宜的静态检查 + 单测（ubuntu）。
+# 引擎预编译（engine-windows.yml）与应用打包（app-windows.yml）在 P5 补。
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    name: 静态检查与单测
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.29.3
+          channel: stable
+          cache: true
+
+      - name: 解析依赖
+        run: flutter pub get
+
+      - name: 静态分析
+        run: flutter analyze
+
+      - name: 依赖边界
+        run: dart run tool/check_boundaries.dart
+
+      - name: 单测（逐个含 test/ 的包）
+        run: |
+          set -e
+          for dir in $(find packages apps -maxdepth 2 -type d -name test | sed 's#/test$##' | sort); do
+            echo "==> $dir"
+            (cd "$dir" && flutter test)
+          done

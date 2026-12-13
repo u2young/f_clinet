@@ -1,6 +1,14 @@
+/// 可释放资源：注册进 [ServiceRegistry] 后，容器释放时统一调用。
+///
+/// 实现必须幂等：容器不保证只调用一次（例如热重启与进程退出各一次）。
+abstract interface class Disposable {
+  /// 释放持有的资源。
+  void dispose();
+}
+
 /// 最小服务容器：以类型为 key 持有单例，取不到时可降级。
 ///
-/// 只做"注册 / 按类型取用"，不做扫描、不做反射 —— 这也是"删除模块不留残链"
+/// 只做"注册 / 按类型取用 / 释放"，不做扫描、不做反射 —— 这也是"删除模块不留残链"
 /// 的基础：调用方拿到 null 就渲染降级视图，而不是编译失败。
 class ServiceRegistry {
   final Map<Type, Object> _services = <Type, Object>{};
@@ -40,5 +48,16 @@ class ServiceRegistry {
   bool unregister<T extends Object>() => _services.remove(T) != null;
 
   /// 释放全部服务（应用退出或热重启时调用）。
-  void dispose() => _services.clear();
+  ///
+  /// 先清空映射再逐个释放，保证即使某个服务释放失败，容器也不会残留
+  /// 半释放状态；实现了 [Disposable] 的服务会被通知释放，其余仅解除引用。
+  void dispose() {
+    final List<Object> services = _services.values.toList(growable: false);
+    _services.clear();
+    for (final Object service in services) {
+      if (service is Disposable) {
+        service.dispose();
+      }
+    }
+  }
 }

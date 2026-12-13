@@ -4,5 +4,6 @@
 library;
 
 export 'src/app_config.dart';
+export 'src/app_event_bus.dart';
 export 'src/app_logger.dart';
 export 'src/app_paths.dart';
