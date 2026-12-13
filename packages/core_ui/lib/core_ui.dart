@@ -4,4 +4,5 @@ library;
 export 'src/app_not_found_page.dart';
 export 'src/app_placeholder.dart';
 export 'src/app_scaffold.dart';
+export 'src/app_scope.dart';
 export 'src/app_theme.dart';

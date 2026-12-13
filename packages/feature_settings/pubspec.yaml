@@ -12,5 +12,11 @@ dependencies:
     sdk: flutter
   core_contract:
     path: ../core_contract
+  core_platform:
+    path: ../core_platform
   core_ui:
     path: ../core_ui
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:core_contract/core_contract.dart';
 import 'package:core_platform/core_platform.dart';
 import 'package:core_ui/core_ui.dart';
@@ -22,11 +25,17 @@ class AppBootstrap extends StatefulWidget {
 class _AppBootstrapState extends State<AppBootstrap> {
   final ServiceRegistry _registry = ServiceRegistry();
   late final AppRouter _appRouter = AppRouter(modules: widget.modules);
+  late final AppPaths _paths = AppPaths.forApp('f_clinet');
+  late final AppConfigStore _configStore =
+      AppConfigStore(File(_paths.configFile));
 
   @override
   void initState() {
     super.initState();
     final AppLogger? logger = AppLogger.current;
+    // 基础能力先于模块注册：模块可以按类型取用，不必知道路径规则。
+    _registry.register<AppPaths>(_paths);
+    _registry.register<AppConfigStore>(_configStore);
     // 先触发路由表构建：路由冲突在启动期直接失败，而不是等用户点到才崩。
     final List<AppModule> modules = _appRouter.modules;
     for (final AppModule module in modules) {
@@ -45,6 +54,11 @@ class _AppBootstrapState extends State<AppBootstrap> {
 
   @override
   void dispose() {
+    // 推理能力的释放是异步的（等待 worker isolate 退出），先单独通知。
+    final LlmService? llm = _registry.findOrNull<LlmService>();
+    if (llm != null) {
+      unawaited(llm.dispose());
+    }
     _appRouter.dispose();
     _registry.dispose();
     super.dispose();
@@ -52,12 +66,15 @@ class _AppBootstrapState extends State<AppBootstrap> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
-      title: 'f_clinet',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      routerConfig: _appRouter.router,
+    return AppScope(
+      registry: _registry,
+      child: MaterialApp.router(
+        title: 'f_clinet',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
+        darkTheme: AppTheme.dark(),
+        routerConfig: _appRouter.router,
+      ),
     );
   }
 }

@@ -1,0 +1,21 @@
+{
+  "default": "tiny-stories",
+  "models": [
+    {
+      "id": "tiny-stories",
+      "file": "tiny-stories.gguf",
+      "sha256": "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d",
+      "quantization": "F32",
+      "nCtx": 2048,
+      "license": "MIT"
+    },
+    {
+      "id": "qwen2.5-0.5b-instruct-q4_k_m",
+      "file": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+      "quantization": "Q4_K_M",
+      "nCtx": 32768,
+      "license": "Apache-2.0"
+    }
+  ]
+}

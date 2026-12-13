@@ -1,6 +1,7 @@
 import 'package:core_contract/core_contract.dart';
 import 'package:feature_chat/feature_chat.dart';
 import 'package:feature_settings/feature_settings.dart';
+import 'package:llm_runtime/llm_runtime.dart';
 
 /// ★ 全项目唯一装配点。
 ///
@@ -12,4 +13,5 @@ import 'package:feature_settings/feature_settings.dart';
 const List<AppModule> kModules = <AppModule>[
   chatModule,
   settingsModule,
+  llmRuntimeModule,
 ];

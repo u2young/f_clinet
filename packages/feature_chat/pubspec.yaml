@@ -12,7 +12,13 @@ dependencies:
     sdk: flutter
   core_contract:
     path: ../core_contract
+  core_platform:
+    path: ../core_platform
   core_ui:
     path: ../core_ui
   # 模块内子路由跳转使用环境里的 router，不 import 应用壳。
   go_router: ^17.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
