@@ -1,0 +1,29 @@
+name: shell
+description: 应用壳：唯一装配点、启动流程、导航聚合。全项目只有这里可以 import 所有模块。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  core_contract:
+    path: ../../packages/core_contract
+  core_platform:
+    path: ../../packages/core_platform
+  core_ui:
+    path: ../../packages/core_ui
+  feature_chat:
+    path: ../../packages/feature_chat
+  feature_settings:
+    path: ../../packages/feature_settings
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

@@ -1,0 +1,12 @@
+name: core_contract
+description: 契约层：模块契约、路由声明、服务容器、事件基类、错误码。不含任何实现。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  flutter:
+    sdk: flutter

@@ -1,0 +1,21 @@
+# 仓库根：只用于开启 pub workspace（Dart 3.6+ 自带能力，不引入 melos）。
+# 本包本身不含业务代码，`pubspec.lock` 与 `.dart_tool/` 由根统一管理。
+name: f_clinet
+description: Flutter 可插拔客户端仓库根（单壳 + 唯一装配点 + 模块化 package）。
+publish_to: none
+version: 0.0.0
+
+environment:
+  sdk: ^3.6.0
+
+workspace:
+  - packages/core_contract
+  - packages/core_ui
+  - packages/core_platform
+  - packages/feature_chat
+  - packages/feature_settings
+  - apps/shell
+
+dev_dependencies:
+  flutter_lints: ^5.0.0
+  yaml: ^3.1.2

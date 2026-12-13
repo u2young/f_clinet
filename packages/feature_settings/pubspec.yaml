@@ -1,0 +1,16 @@
+name: feature_settings
+description: 功能模块：设置页（P0 占位，P3 起接入模型与主题配置）。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  core_contract:
+    path: ../core_contract
+  core_ui:
+    path: ../core_ui

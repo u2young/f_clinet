@@ -1,0 +1,8 @@
+name: core_platform
+description: 平台无关基础设施：日志（分级 + 文件落盘）、应用数据路径、配置读写。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0

@@ -1,0 +1,4 @@
+analyzer:
+  exclude:
+    - windows/**
+include: ../../analysis_options.yaml

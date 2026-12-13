@@ -1,0 +1,14 @@
+name: core_ui
+description: 设计系统：主题、间距规范、应用骨架（左导航 + 内容区）、通用占位组件。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  core_contract:
+    path: ../core_contract

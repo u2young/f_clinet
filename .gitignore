@@ -1,0 +1,25 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+*.iml
+.flutter-plugins
+.flutter-plugins-dependencies
+coverage/
+
+# 内置模型（体积大，不入库、不入安装包产物）
+models/*
+!models/manifest.json
+
+# 预编译推理引擎产物（CI 产出 → Release → scripts/fetch_engine.ps1 拉取）
+packages/llm_runtime/third_party/llm_engine/
+
+# 安装包输出
+artifacts/
+
+# 本地工具缓存
+.tools/
+
+# 系统文件
+Thumbs.db
+.DS_Store

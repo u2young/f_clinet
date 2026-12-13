@@ -1,0 +1,16 @@
+name: feature_chat
+description: 功能模块：对话页（P0 占位，P3 接入本地模型）。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  core_contract:
+    path: ../core_contract
+  core_ui:
+    path: ../core_ui
