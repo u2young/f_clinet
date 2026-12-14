@@ -71,6 +71,19 @@ void main() {
     );
   });
 
+  test('manifest 版本不受支持时为 configInvalid', () async {
+    await writeManifest(<String, Object?>{
+      ...validManifest(),
+      'schemaVersion': 99,
+    });
+    await expectLater(
+      ModelManifest.load(tempDir.path),
+      throwsA(isA<AppException>()
+          .having((AppException e) => e.error, 'error', AppError.configInvalid)
+          .having((AppException e) => e.detail, 'detail', contains('99'))),
+    );
+  });
+
   test('模型文件缺失时为 modelMissing', () async {
     await writeManifest(validManifest());
     await modelFile.delete();

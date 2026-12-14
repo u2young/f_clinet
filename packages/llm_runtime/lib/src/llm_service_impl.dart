@@ -37,11 +37,17 @@ class LlmServiceAdapter implements LlmService {
   bool _cancelRequested = false;
   bool _disposed = false;
 
-  /// 默认模型目录：优先环境变量（测试/开发），否则跟随应用数据目录。
+  /// 默认模型目录：环境变量（测试/开发）> 安装包随包的 `<exe>\models` > 应用数据目录。
   static String defaultModelsDir() {
     final String? override = Platform.environment['F_CLINET_MODELS_DIR'];
     if (override != null && override.trim().isNotEmpty) {
       return override;
+    }
+    // 安装版：模型由安装包落在应用目录的 models 下，用户无需额外准备。
+    final String packaged =
+        p.join(p.dirname(Platform.resolvedExecutable), 'models');
+    if (File(p.join(packaged, 'manifest.json')).existsSync()) {
+      return packaged;
     }
     final Map<String, String> env = Platform.environment;
     if (Platform.isWindows) {

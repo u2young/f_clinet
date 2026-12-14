@@ -29,10 +29,18 @@ class ModelManifestEntry {
 /// 清单与模型一起放在应用数据目录的 `models/` 下，格式见仓库
 /// `models/manifest.json`。校验只依赖标准库 + crypto，不引入引擎细节。
 class ModelManifest {
-  const ModelManifest({required this.models, this.defaultId});
+  const ModelManifest({
+    required this.models,
+    this.defaultId,
+    this.schemaVersion = supportedSchemaVersion,
+  });
+
+  /// 应用支持的清单版本；安装包与模型包必须一致。
+  static const int supportedSchemaVersion = 1;
 
   final List<ModelManifestEntry> models;
   final String? defaultId;
+  final int schemaVersion;
 
   /// 默认模型：优先清单里的 `default`，否则取第一条。
   ModelManifestEntry get defaultModel {
@@ -66,7 +74,7 @@ class ModelManifest {
     if (!await file.exists()) {
       throw AppException(
         AppError.configMissing,
-        '未找到 ${file.path}，请先运行 scripts/setup_dev_models.ps1',
+        '未找到模型清单：${file.path}。请重新安装应用，或把模型与 manifest.json 放入该目录',
       );
     }
     final String raw;
@@ -83,6 +91,14 @@ class ModelManifest {
     }
     if (decoded is! Map<String, Object?>) {
       throw const AppException(AppError.configInvalid, 'manifest 顶层必须是对象');
+    }
+    final Object? schemaValue = decoded['schemaVersion'];
+    final int schemaVersion = schemaValue is num ? schemaValue.toInt() : 1;
+    if (schemaVersion != supportedSchemaVersion) {
+      throw AppException(
+        AppError.configInvalid,
+        'manifest 版本 $schemaVersion 不受支持，应用要求 $supportedSchemaVersion',
+      );
     }
     final Object? modelsValue = decoded['models'];
     if (modelsValue is! List<Object?>) {
@@ -117,6 +133,7 @@ class ModelManifest {
     return ModelManifest(
       models: List<ModelManifestEntry>.unmodifiable(models),
       defaultId: decoded['default'] is String ? decoded['default']! as String : null,
+      schemaVersion: schemaVersion,
     );
   }
 
