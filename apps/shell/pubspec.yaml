@@ -18,6 +18,8 @@ dependencies:
     path: ../../packages/core_ui
   feature_chat:
     path: ../../packages/feature_chat
+  feature_monitor:
+    path: ../../packages/feature_monitor
   feature_settings:
     path: ../../packages/feature_settings
   llm_runtime:

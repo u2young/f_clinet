@@ -15,11 +15,18 @@ import 'model_manifest.dart';
 /// 参数由调用方每次传入，因此设置页改动后下一轮自动生效；nCtx/nThreads
 /// 变化会触发引擎重载。
 class LlmServiceAdapter implements LlmService {
-  LlmServiceAdapter({String? modelsDir, String? modelId})
-      : _modelsDir = modelsDir ?? defaultModelsDir(),
-        _modelId = modelId;
+  LlmServiceAdapter({
+    String? modelsDir,
+    String? modelId,
+    DiagnosticsSink? diagnostics,
+  })  : _modelsDir = modelsDir ?? defaultModelsDir(),
+        _modelId = modelId,
+        _diagnostics = diagnostics;
 
   final String _modelsDir;
+
+  /// 诊断出口；监控模块被删除时为 null（所有打点自动退化为空操作）。
+  final DiagnosticsSink? _diagnostics;
 
   /// 为空时使用 manifest 的 default；评测/调试可显式指定。
   final String? _modelId;
@@ -33,6 +40,8 @@ class LlmServiceAdapter implements LlmService {
   LlmWorker? _worker;
   LlmParameters? _loadedParameters;
   String? _modelPath;
+  String? _modelName;
+  double? _pendingLoadMs;
   bool _generating = false;
   bool _cancelRequested = false;
   bool _disposed = false;
@@ -115,10 +124,18 @@ class LlmServiceAdapter implements LlmService {
           ? manifest.defaultModel
           : manifest.modelById(_modelId);
       _modelPath = await ModelManifest.verifyModel(_modelsDir, entry);
+      _modelName = entry.id;
+      _diagnostics?.mark('model_ready', attrs: <String, Object?>{
+        'model_id': entry.id,
+        'quantization': entry.quantization,
+        'license': entry.license,
+      });
       _setStatus(LlmStatus(LlmStatusKind.ready, modelName: entry.id, message: '模型校验通过'));
     } on AppException catch (error) {
+      _diagnostics?.error(error, StackTrace.current, code: error.error.code);
       _setStatus(_statusForError(error.error, error.detail));
     } on Object catch (error) {
+      _diagnostics?.error(error, StackTrace.current);
       _setStatus(LlmStatus(LlmStatusKind.error, message: '$error'));
     }
   }
@@ -176,6 +193,8 @@ class LlmServiceAdapter implements LlmService {
         return;
       }
       final LlmWorker worker = await _ensureWorker(modelPath, parameters);
+      final double? loadMs = _pendingLoadMs;
+      _pendingLoadMs = null;
       await for (final String token in worker.generate(
         prompt: prompt,
         systemPrompt: systemPrompt,
@@ -194,22 +213,33 @@ class LlmServiceAdapter implements LlmService {
         if (_cancelRequested) {
           controller.add(const LlmErrorEvent(AppError.generationCancelled));
         } else {
-          controller.add(LlmDoneEvent(LlmMetrics(
+          final LlmMetrics metrics = LlmMetrics(
             firstTokenMs: firstTokenMs,
             totalMs: stopwatch.elapsedMilliseconds,
             tokenCount: tokenCount,
-          )));
+          );
+          controller.add(LlmDoneEvent(metrics));
+          _diagnostics?.mark('inference', attrs: <String, Object?>{
+            'model_id': _modelName ?? _status.modelName ?? '',
+            'first_token_ms': metrics.firstTokenMs,
+            'tokens_per_second': metrics.tokensPerSecond,
+            'token_count': metrics.tokenCount,
+            'load_ms': loadMs,
+          });
         }
       }
     } on AppException catch (error) {
+      _diagnostics?.error(error, StackTrace.current, code: error.error.code);
       if (!controller.isClosed) {
         controller.add(LlmErrorEvent(error.error, detail: error.detail));
       }
     } on LlmException catch (error) {
+      _diagnostics?.error(error, StackTrace.current, code: error.code.name);
       if (!controller.isClosed) {
         controller.add(_eventForError(error));
       }
     } on Object catch (error) {
+      _diagnostics?.error(error, StackTrace.current);
       if (!controller.isClosed) {
         controller.add(LlmErrorEvent(AppError.generationFailed, detail: '$error'));
       }
@@ -240,6 +270,7 @@ class LlmServiceAdapter implements LlmService {
       _loadedParameters = null;
     }
     _setStatus(const LlmStatus(LlmStatusKind.loading, message: '正在加载模型'));
+    final Stopwatch loadWatch = Stopwatch()..start();
     final LlmWorker worker = await LlmWorker.start(
       modelPath: modelPath,
       params: LlmParams(
@@ -248,9 +279,20 @@ class LlmServiceAdapter implements LlmService {
         nBatch: parameters.nCtx < 512 ? parameters.nCtx : 512,
       ),
     );
+    loadWatch.stop();
+    _pendingLoadMs = loadWatch.elapsedMilliseconds.toDouble();
+    _diagnostics?.mark('model_load', attrs: <String, Object?>{
+      'load_ms': _pendingLoadMs,
+      'n_ctx': parameters.nCtx,
+      'n_threads': parameters.nThreads,
+    });
     _worker = worker;
     _loadedParameters = parameters;
-    _setStatus(const LlmStatus(LlmStatusKind.ready, message: '引擎已就绪'));
+    _setStatus(LlmStatus(
+      LlmStatusKind.ready,
+      modelName: _modelName,
+      message: '引擎已就绪',
+    ));
     return worker;
   }
 

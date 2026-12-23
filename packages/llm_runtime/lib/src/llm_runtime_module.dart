@@ -32,7 +32,10 @@ class LlmRuntimeModule implements AppModule {
 
   @override
   void register(ServiceRegistry registry) {
-    final LlmServiceAdapter service = LlmServiceAdapter();
+    // 诊断模块先于本模块注册；被裁剪时拿到 null，打点自动退化为空操作。
+    final LlmServiceAdapter service = LlmServiceAdapter(
+      diagnostics: registry.findOrNull<DiagnosticsSink>(),
+    );
     registry.register<LlmService>(service);
     // 启动即做模型校验（不加载引擎），让对话页一打开就能看到状态。
     unawaited(service.initialize());

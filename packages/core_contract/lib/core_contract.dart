@@ -7,6 +7,7 @@ library;
 export 'src/app_error.dart';
 export 'src/app_event.dart';
 export 'src/app_module.dart';
+export 'src/diagnostics.dart';
 export 'src/llm_service.dart';
 export 'src/route_spec.dart';
 export 'src/service_registry.dart';

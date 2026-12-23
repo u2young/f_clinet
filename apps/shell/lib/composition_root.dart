@@ -1,5 +1,6 @@
 import 'package:core_contract/core_contract.dart';
 import 'package:feature_chat/feature_chat.dart';
+import 'package:feature_monitor/feature_monitor.dart';
 import 'package:feature_settings/feature_settings.dart';
 import 'package:llm_runtime/llm_runtime.dart';
 
@@ -13,5 +14,7 @@ import 'package:llm_runtime/llm_runtime.dart';
 const List<AppModule> kModules = <AppModule>[
   chatModule,
   settingsModule,
+  // 诊断采集先于推理模块注册，推理模块才能在装配期拿到 sink。
+  monitorModule,
   llmRuntimeModule,
 ];

@@ -1,7 +1,12 @@
 #include "flutter_window.h"
 
-#include <optional>
+#include <flutter/standard_method_codec.h>
 
+#include <map>
+#include <optional>
+#include <string>
+
+#include "diagnostics_probe.h"
 #include "flutter/generated_plugin_registrant.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -25,6 +30,7 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  RegisterDiagnosticsChannel();
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -37,6 +43,49 @@ bool FlutterWindow::OnCreate() {
   flutter_controller_->ForceRedraw();
 
   return true;
+}
+
+void FlutterWindow::RegisterDiagnosticsChannel() {
+  diagnostics_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "f_clinet/diagnostics",
+          &flutter::StandardMethodCodec::GetInstance());
+  diagnostics_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<flutter::EncodableValue>& call,
+         std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+             result) {
+        const std::string& method = call.method_name();
+        if (method == "uptime") {
+          result->Success(flutter::EncodableValue(diagnostics::UptimeMs()));
+          return;
+        }
+        if (method == "usage") {
+          double cpu = 0.0;
+          double working_set = 0.0;
+          double private_bytes = 0.0;
+          const bool ok = diagnostics::ReadProcessUsage(&cpu, &working_set,
+                                                       &private_bytes);
+          flutter::EncodableMap usage;
+          usage[flutter::EncodableValue("cpu_percent")] =
+              flutter::EncodableValue(ok ? cpu : 0.0);
+          usage[flutter::EncodableValue("working_set_mb")] =
+              flutter::EncodableValue(working_set);
+          usage[flutter::EncodableValue("private_mb")] =
+              flutter::EncodableValue(private_bytes);
+          result->Success(flutter::EncodableValue(usage));
+          return;
+        }
+        if (method == "environment") {
+          flutter::EncodableMap env;
+          for (const auto& entry : diagnostics::ReadEnvironment()) {
+            env[flutter::EncodableValue(entry.first)] =
+                flutter::EncodableValue(entry.second);
+          }
+          result->Success(flutter::EncodableValue(env));
+          return;
+        }
+        result->NotImplemented();
+      });
 }
 
 void FlutterWindow::OnDestroy() {

@@ -20,6 +20,7 @@ class _SettingsPageState extends State<SettingsPage> {
   AppConfigStore? _config;
   AppPaths? _paths;
   LlmService? _llm;
+  SettingsEntry? _settingsEntry;
   LlmStatus? _status;
   StreamSubscription<LlmStatus>? _statusSubscription;
   LlmParameters _parameters = const LlmParameters();
@@ -36,6 +37,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _config = registry?.findOrNull<AppConfigStore>();
     _paths = registry?.findOrNull<AppPaths>();
     _llm = registry?.findOrNull<LlmService>();
+    _settingsEntry = registry?.findOrNull<SettingsEntry>();
     _status = _llm?.status;
     _statusSubscription = _llm?.statusChanges.listen((LlmStatus next) {
       if (mounted) {
@@ -113,6 +115,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 _buildModelCard(theme),
                 const SizedBox(height: AppSpacing.lg),
                 _buildParameterCard(theme),
+                if (_settingsEntry != null) ...<Widget>[
+                  const SizedBox(height: AppSpacing.lg),
+                  _buildEntryCard(theme, _settingsEntry!),
+                ],
                 const SizedBox(height: AppSpacing.lg),
                 Row(
                   children: <Widget>[
@@ -175,6 +181,23 @@ class _SettingsPageState extends State<SettingsPage> {
           value: _paths?.modelsDir ?? '未知',
         ),
         const _InfoRow(label: '运行方式', value: '本地 CPU 推理，数据不出设备'),
+      ],
+    );
+  }
+
+  /// 能力模块贡献的设置入口（如"诊断"）；模块被删除时整块消失。
+  Widget _buildEntryCard(ThemeData theme, SettingsEntry entry) {
+    return _Card(
+      title: entry.title,
+      icon: entry.icon,
+      children: <Widget>[
+        ListTile(
+          key: const Key('settings-diagnostics'),
+          title: Text(entry.title),
+          subtitle: Text(entry.description),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => entry.open(context),
+        ),
       ],
     );
   }

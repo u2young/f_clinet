@@ -1,0 +1,25 @@
+name: feature_monitor
+description: 监控与可观测性模块：本地采集、JSONL 落盘、诊断面板与导出（可整包删除）。
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  core_contract:
+    path: ../core_contract
+  core_platform:
+    path: ../core_platform
+  core_ui:
+    path: ../core_ui
+  archive: ^3.6.1
+  fl_chart: ^0.69.2
+  path: ^1.9.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

@@ -13,6 +13,7 @@ workspace:
   - packages/core_ui
   - packages/core_platform
   - packages/feature_chat
+  - packages/feature_monitor
   - packages/feature_settings
   - packages/llm_runtime
   - apps/shell

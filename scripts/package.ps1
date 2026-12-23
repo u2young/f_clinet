@@ -135,7 +135,7 @@ if (-not $SkipBuild) {
     Write-Output "build   : $flutterExe build windows --release"
     Push-Location $appDir
     try {
-        & $flutterExe build windows --release
+        & $flutterExe build windows --release "--dart-define=APP_VERSION=$version"
         if ($LASTEXITCODE -ne 0) { throw "flutter build failed with exit code $LASTEXITCODE" }
     }
     finally {
