@@ -34,9 +34,31 @@ jobs:
           restore-keys: |
             llama-${{ env.ENGINE_VERSION }}-${{ runner.os }}-
 
+      - name: Toolchain diagnostics
+        shell: pwsh
+        run: |
+          $cmake = (Get-Command cmake -ErrorAction SilentlyContinue).Source
+          Write-Output "cmake: $cmake"
+          if ($cmake) { & $cmake --version | Select-Object -First 1 }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          Write-Output "vswhere: $vswhere"
+          if (Test-Path $vswhere) {
+            $versions = @(& $vswhere -latest -products * -property installationVersion)
+            Write-Output ("vs versions: " + ($versions -join ','))
+          }
+
       - name: Build engine
         shell: pwsh
-        run: ./native/llama/build.ps1 -Configuration Release
+        run: |
+          $log = 'build-engine.log'
+          & ./native/llama/build.ps1 -Configuration Release *>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $tail = (Get-Content -LiteralPath $log -Tail 15) -join ' || '
+            if ($tail.Length -gt 3000) { $tail = $tail.Substring($tail.Length - 3000) }
+            Write-Output "::error::build.ps1 failed (exit $code): $tail"
+            exit $code
+          }
 
       - name: Package engine zip + sha256
         shell: pwsh

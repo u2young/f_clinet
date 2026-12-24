@@ -38,11 +38,15 @@ if ($Clean -and (Test-Path $build)) {
 $generator = 'Visual Studio 16 2019'
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 if (Test-Path $vswhere) {
-  $vsVersion = & $vswhere -latest -products * -property installationVersion
+  $vsVersion = @(& $vswhere -latest -products * -property installationVersion)[0]
+  Write-Output "vswhere latest: $vsVersion"
   if ($vsVersion -and $vsVersion.StartsWith('17.')) {
     $generator = 'Visual Studio 17 2022'
   }
 }
+Write-Output "cmake: $cmake"
+Write-Output "generator: $generator"
+& $cmake --version | Select-Object -First 1
 
 & $cmake -S $here -B $build -G $generator -A x64
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
