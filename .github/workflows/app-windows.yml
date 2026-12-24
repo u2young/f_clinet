@@ -1,0 +1,74 @@
+name: app-windows
+
+# Full app pipeline: engine from release -> models -> flutter release build ->
+# installer with size gate -> release asset (never a workflow artifact).
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: app-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: build installer
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      ENGINE_TAG: engine-b6000
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: stable
+          cache: true
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      # Model cache key follows the manifest hash (sha256 recorded per model).
+      - name: Cache models
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}\models
+          key: models-${{ runner.os }}-${{ hashFiles('models/manifest.json') }}
+          restore-keys: |
+            models-${{ runner.os }}-
+
+      - name: Fetch model (sha256 verified)
+        shell: pwsh
+        run: ./scripts/fetch_model.ps1 -Dest "${{ runner.temp }}\models"
+
+      - name: Fetch prebuilt engine
+        shell: pwsh
+        run: ./scripts/fetch_engine.ps1 -Tag $env:ENGINE_TAG
+
+      - name: Build + package (size gate 600 MB)
+        shell: pwsh
+        run: ./scripts/package.ps1 -ModelsSource "${{ runner.temp }}\models"
+
+      - name: Upload size report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: size-report
+          path: artifacts/size-report.md
+          if-no-files-found: warn
+
+      - name: Publish installer to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/f_clinet-*-setup.exe
+            artifacts/size-report.md

@@ -1,0 +1,73 @@
+name: engine-windows
+
+# Builds the prebuilt llama.cpp engine (llama b6000) once, publishes it as a
+# GitHub pre-release, and lets app-windows.yml download it instead of compiling
+# llama.cpp on every app build.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['engine-*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: engine-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  engine:
+    name: build + publish engine
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      ENGINE_VERSION: b6000
+      MAX_ZIP_MB: '20'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache llama.cpp build
+        uses: actions/cache@v4
+        with:
+          path: native/llama/build
+          key: llama-${{ env.ENGINE_VERSION }}-${{ runner.os }}-${{ hashFiles('native/llama/CMakeLists.txt', 'packages/llm_runtime/src/llm_shim.c', 'packages/llm_runtime/src/llm_shim.h') }}
+          restore-keys: |
+            llama-${{ env.ENGINE_VERSION }}-${{ runner.os }}-
+
+      - name: Build engine
+        shell: pwsh
+        run: ./native/llama/build.ps1 -Configuration Release
+
+      - name: Package engine zip + sha256
+        shell: pwsh
+        run: |
+          $stage = 'packages/llm_runtime/third_party/llm_engine'
+          if (-not (Test-Path "$stage/windows/x64/llm_runtime.dll")) {
+            throw "engine stage missing: $stage"
+          }
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          $zip = "artifacts/llm-engine-win-x64-$env:ENGINE_VERSION.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
+          $sizeMb = [math]::Round((Get-Item $zip).Length / 1MB, 2)
+          Write-Output "engine zip: $sizeMb MB"
+          if ($sizeMb -gt [double]$env:MAX_ZIP_MB) {
+            throw "engine zip exceeds budget: $sizeMb MB > $env:MAX_ZIP_MB MB"
+          }
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path "$zip.sha256" -Value $hash -Encoding ASCII -NoNewline
+          Write-Output "sha256: $hash"
+
+      - name: Publish pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: engine-${{ env.ENGINE_VERSION }}
+          name: llama.cpp engine ${{ env.ENGINE_VERSION }}
+          prerelease: true
+          body: |
+            Prebuilt Windows x64 inference engine for f_clinet.
+
+            Layout: `windows/x64/llm_runtime.dll`, `windows/x64/lib/*.lib`, `windows/x64/include/*.h`
+            Consumed by `scripts/fetch_engine.ps1` (sha256 verified).
+          files: |
+            artifacts/llm-engine-win-x64-b6000.zip
+            artifacts/llm-engine-win-x64-b6000.zip.sha256
