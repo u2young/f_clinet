@@ -18,7 +18,9 @@ concurrency:
 jobs:
   engine:
     name: build + publish engine
-    runs-on: windows-latest
+    # Keep both Windows pipelines on VS 2022: windows-latest moved to VS 18,
+    # which Flutter 3.29 cannot consume.
+    runs-on: windows-2022
     timeout-minutes: 60
     env:
       ENGINE_VERSION: b6000

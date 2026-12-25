@@ -17,7 +17,8 @@ concurrency:
 jobs:
   package:
     name: build installer
-    runs-on: windows-latest
+    # Flutter 3.29 supports VS 2019/2022 only; windows-latest now ships VS 18.
+    runs-on: windows-2022
     timeout-minutes: 60
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
