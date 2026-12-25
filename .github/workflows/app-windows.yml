@@ -56,12 +56,21 @@ jobs:
         shell: pwsh
         run: |
           $log = 'package.log'
-          & ./scripts/package.ps1 -ModelsSource "${{ runner.temp }}\models" *>&1 | Tee-Object -FilePath $log
-          $code = $LASTEXITCODE
+          $code = 0
+          try {
+            & ./scripts/package.ps1 -ModelsSource "${{ runner.temp }}\models" *>&1 | Tee-Object -FilePath $log
+            $code = $LASTEXITCODE
+          }
+          catch {
+            $code = 1
+            Write-Output ("::error::package.ps1 threw: " + $_.Exception.Message)
+          }
           if ($code -ne 0) {
-            $tail = (Get-Content -LiteralPath $log -Tail 25) -join ' || '
-            if ($tail.Length -gt 3500) { $tail = $tail.Substring($tail.Length - 3500) }
-            Write-Output "::error::package.ps1 failed (exit $code): $tail"
+            if (Test-Path -LiteralPath $log) {
+              $tail = (Get-Content -LiteralPath $log -Tail 25) -join ' || '
+              if ($tail.Length -gt 3000) { $tail = $tail.Substring($tail.Length - 3000) }
+              Write-Output "::error::package.ps1 failed (exit $code): $tail"
+            }
             exit $code
           }
 
