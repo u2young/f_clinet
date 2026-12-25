@@ -32,9 +32,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: native/llama/build
-          key: llama-${{ env.ENGINE_VERSION }}-${{ runner.os }}-${{ hashFiles('native/llama/CMakeLists.txt', 'packages/llm_runtime/src/llm_shim.c', 'packages/llm_runtime/src/llm_shim.h') }}
+          key: llama-${{ env.ENGINE_VERSION }}-vs2022-${{ runner.os }}-${{ hashFiles('native/llama/CMakeLists.txt', 'packages/llm_runtime/src/llm_shim.c', 'packages/llm_runtime/src/llm_shim.h') }}
           restore-keys: |
-            llama-${{ env.ENGINE_VERSION }}-${{ runner.os }}-
+            llama-${{ env.ENGINE_VERSION }}-vs2022-${{ runner.os }}-
 
       - name: Toolchain diagnostics
         shell: pwsh
