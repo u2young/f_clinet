@@ -34,21 +34,18 @@ if ($Clean -and (Test-Path $build)) {
   Remove-Item -Recurse -Force $build
 }
 
-# CI runs windows-latest (VS 2022); the local box uses VS 2019.
-$generator = 'Visual Studio 16 2019'
+# Do not pin a VS generator: CI may ship VS 2022/2026 while the local box has
+# VS 2019. CMake picks the newest installed Visual Studio; -A x64 keeps the
+# platform fixed.
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 if (Test-Path $vswhere) {
   $vsVersion = @(& $vswhere -latest -products * -property installationVersion)[0]
   Write-Output "vswhere latest: $vsVersion"
-  if ($vsVersion -and $vsVersion.StartsWith('17.')) {
-    $generator = 'Visual Studio 17 2022'
-  }
 }
 Write-Output "cmake: $cmake"
-Write-Output "generator: $generator"
 & $cmake --version | Select-Object -First 1
 
-& $cmake -S $here -B $build -G $generator -A x64
+& $cmake -S $here -B $build -A x64
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 & $cmake --build $build --config $Configuration --target stage_engine
