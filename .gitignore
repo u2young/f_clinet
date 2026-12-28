@@ -16,6 +16,13 @@ packages/llm_runtime/third_party/llm_engine/
 
 # 安装包输出
 artifacts/
+dist/
+
+# 编辑器/代理会话目录（本地工具状态，不入库）
+.trae/
+
+# 原生源码缓存（llama.cpp tar.gz，体积大）
+native/llama/.cache/
 
 # 本地工具缓存
 .tools/

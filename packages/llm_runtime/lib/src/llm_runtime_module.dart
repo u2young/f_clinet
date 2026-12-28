@@ -37,6 +37,8 @@ class LlmRuntimeModule implements AppModule {
       diagnostics: registry.findOrNull<DiagnosticsSink>(),
     );
     registry.register<LlmService>(service);
+    // 同一个适配器同时提供模型目录能力：对话页/对比页通过 findOrNull 取用。
+    registry.register<ModelCatalog>(service);
     // 启动即做模型校验（不加载引擎），让对话页一打开就能看到状态。
     unawaited(service.initialize());
   }

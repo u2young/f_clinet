@@ -69,6 +69,87 @@ class FakeLlmService implements LlmService {
   Future<void> dispose() async {}
 }
 
+/// 可控的假模型目录：只记录切换请求，不加载任何原生库。
+class FakeCatalog implements ModelCatalog {
+  FakeCatalog(this._models, {this.currentId});
+
+  final List<ModelInfo> _models;
+  String? currentId;
+  final List<String> switchRequests = <String>[];
+  ModelSwitchState _state = const ModelSwitchState();
+  final StreamController<ModelSwitchState> _switchController =
+      StreamController<ModelSwitchState>.broadcast();
+
+  @override
+  List<ModelInfo> get models => _models;
+
+  @override
+  ModelInfo? get current {
+    for (final ModelInfo info in _models) {
+      if (info.id == currentId) {
+        return info;
+      }
+    }
+    return _models.isEmpty ? null : _models.first;
+  }
+
+  @override
+  ModelSwitchState get switchState => _state;
+
+  @override
+  Stream<ModelSwitchState> get switchChanges => _switchController.stream;
+
+  @override
+  Stream<List<ModelInfo>> get modelsChanges =>
+      const Stream<List<ModelInfo>>.empty();
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Future<void> refresh({bool verify = false}) async {}
+
+  @override
+  Future<ModelInfo> importModel(
+    String sourcePath, {
+    String? displayName,
+    ModelTier tier = ModelTier.standard,
+  }) async {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<void> removeModel(String id) async {}
+
+  @override
+  Future<bool> switchTo(String id) async {
+    switchRequests.add(id);
+    currentId = id;
+    _state = ModelSwitchState(
+      phase: ModelSwitchPhase.ready,
+      targetId: id,
+      message: '已切换',
+    );
+    _switchController.add(_state);
+    return true;
+  }
+}
+
+ModelInfo fakeModel(String id, String title) {
+  return ModelInfo(
+    id: id,
+    displayName: title,
+    fileName: '$id.gguf',
+    sha256: 'x',
+    quantization: 'Q4_K_M',
+    nCtx: 2048,
+    license: 'test',
+    tier: ModelTier.light,
+    sizeBytes: 1024,
+    verified: true,
+  );
+}
+
 void main() {
   late Directory tempDir;
   late AppConfigStore config;
@@ -91,10 +172,14 @@ void main() {
   Future<void> pumpChat(
     WidgetTester tester, {
     LlmService? service,
+    ModelCatalog? catalog,
   }) async {
     final ServiceRegistry registry = ServiceRegistry();
     if (service != null) {
       registry.register<LlmService>(service);
+    }
+    if (catalog != null) {
+      registry.register<ModelCatalog>(catalog);
     }
     registry.register<AppConfigStore>(config);
     await tester.pumpWidget(
@@ -197,5 +282,31 @@ void main() {
       unawaited(service._generation!.close());
     }
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('有模型目录时展示选择器并能切换', (WidgetTester tester) async {
+    final FakeCatalog catalog = FakeCatalog(
+      <ModelInfo>[
+        fakeModel('m-a', '主档模型'),
+        fakeModel('m-b', '轻量档模型'),
+      ],
+      currentId: 'm-a',
+    );
+    final FakeLlmService service = FakeLlmService();
+    await pumpChat(tester, service: service, catalog: catalog);
+
+    expect(find.byKey(const Key('chat-model-select')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('chat-model-select')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('轻量档模型').last);
+    await tester.pumpAndSettle();
+
+    expect(catalog.switchRequests, contains('m-b'));
+  });
+
+  testWidgets('没有模型目录时隐藏选择器', (WidgetTester tester) async {
+    await pumpChat(tester, service: FakeLlmService());
+    expect(find.byKey(const Key('chat-model-select')), findsNothing);
+    expect(find.byKey(const Key('chat-input')), findsOneWidget);
   });
 }

@@ -1,14 +1,22 @@
 {
   "schemaVersion": 1,
-  "default": "tiny-stories",
+  "default": "qwen2.5-0.5b-instruct-q4_k_m",
   "models": [
     {
-      "id": "tiny-stories",
-      "file": "tiny-stories.gguf",
-      "sha256": "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d",
-      "quantization": "F32",
-      "nCtx": 2048,
-      "license": "MIT"
+      "id": "qwen3-0.6b-q4_k_m",
+      "file": "Qwen3-0.6B-Q4_K_M.gguf",
+      "sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
+      "quantization": "Q4_K_M",
+      "nCtx": 4096,
+      "license": "Apache-2.0",
+      "displayName": "Qwen3-0.6B 中文主档",
+      "tier": "standard",
+      "parametersB": 0.6,
+      "sizeBytes": 396705472,
+      "source": "downloaded",
+      "family": "qwen3",
+      "addedAt": "2026-12-28",
+      "verifiedAt": "2026-12-28"
     },
     {
       "id": "qwen2.5-0.5b-instruct-q4_k_m",
@@ -16,7 +24,30 @@
       "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
       "quantization": "Q4_K_M",
       "nCtx": 32768,
-      "license": "Apache-2.0"
+      "license": "Apache-2.0",
+      "displayName": "Qwen2.5-0.5B 轻量档",
+      "tier": "light",
+      "parametersB": 0.5,
+      "sizeBytes": 491400032,
+      "source": "downloaded",
+      "family": "qwen2.5",
+      "addedAt": "2026-12-28",
+      "verifiedAt": "2026-12-28"
+    },
+    {
+      "id": "tiny-stories",
+      "file": "tiny-stories.gguf",
+      "sha256": "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d",
+      "quantization": "F32",
+      "nCtx": 2048,
+      "license": "MIT",
+      "displayName": "TinyStories 测试模型",
+      "tier": "tiny",
+      "parametersB": 0.001,
+      "source": "bundled",
+      "family": "tiny",
+      "addedAt": "2026-12-01",
+      "verifiedAt": "2026-12-28"
     }
   ]
 }

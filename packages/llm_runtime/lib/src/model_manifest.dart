@@ -6,6 +6,9 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 /// `manifest.json` 里的一条模型描述。
+///
+/// 只有 `id` / `file` / `sha256` 是必填；其余字段（T9 新增）缺省时按兼容值处理，
+/// 保证旧版清单不改也能加载。
 class ModelManifestEntry {
   const ModelManifestEntry({
     required this.id,
@@ -14,6 +17,14 @@ class ModelManifestEntry {
     this.quantization = '',
     this.nCtx = 2048,
     this.license = '',
+    this.displayName,
+    this.tier = ModelTier.standard,
+    this.parametersB = 0,
+    this.sizeBytes,
+    this.source = ModelSource.bundled,
+    this.family = '',
+    this.addedAt,
+    this.verifiedAt,
   });
 
   final String id;
@@ -22,6 +33,37 @@ class ModelManifestEntry {
   final String quantization;
   final int nCtx;
   final String license;
+
+  /// 展示名；缺省时回退到 [id]。
+  final String? displayName;
+  final ModelTier tier;
+  final double parametersB;
+  final int? sizeBytes;
+  final ModelSource source;
+  final String family;
+  final String? addedAt;
+  final String? verifiedAt;
+
+  String get title => displayName ?? id;
+
+  Map<String, Object?> toJson() {
+    return <String, Object?>{
+      'id': id,
+      'file': file,
+      'sha256': sha256,
+      'quantization': quantization,
+      'nCtx': nCtx,
+      'license': license,
+      'displayName': title,
+      'tier': tier.id,
+      'parametersB': parametersB,
+      if (sizeBytes != null) 'sizeBytes': sizeBytes,
+      'source': source.id,
+      'family': family,
+      if (addedAt != null) 'addedAt': addedAt,
+      if (verifiedAt != null) 'verifiedAt': verifiedAt,
+    };
+  }
 }
 
 /// 模型清单：文件缺失、格式非法、sha256 不匹配分别映射到不同错误码。
@@ -66,6 +108,40 @@ class ModelManifest {
       }
     }
     throw AppException(AppError.configInvalid, 'manifest 里没有模型 $id');
+  }
+
+  ModelManifest copyWith({
+    List<ModelManifestEntry>? models,
+    String? defaultId,
+  }) {
+    return ModelManifest(
+      models: models ?? this.models,
+      defaultId: defaultId ?? this.defaultId,
+      schemaVersion: schemaVersion,
+    );
+  }
+
+  /// 原子写回 `<modelsDir>/manifest.json`：先写临时文件再改名，
+  /// 避免中途崩溃留下半截 JSON。
+  Future<void> save(String modelsDir) async {
+    final File target = File(p.join(modelsDir, 'manifest.json'));
+    await target.parent.create(recursive: true);
+    final Map<String, Object?> json = <String, Object?>{
+      'schemaVersion': schemaVersion,
+      'default': defaultId,
+      'models': models.map((ModelManifestEntry e) => e.toJson()).toList(),
+    };
+    final File tmp = File('${target.path}.tmp');
+    const JsonEncoder encoder = JsonEncoder.withIndent('  ');
+    try {
+      await tmp.writeAsString('${encoder.convert(json)}\n', flush: true);
+      await tmp.rename(target.path);
+    } on FileSystemException catch (error) {
+      if (await tmp.exists()) {
+        await tmp.delete();
+      }
+      throw AppException(AppError.ioFailure, error.message);
+    }
   }
 
   /// 读取并解析 `<modelsDir>/manifest.json`。
@@ -119,6 +195,8 @@ class ModelManifest {
         );
       }
       final Object? nCtx = item['nCtx'];
+      final Object? parametersB = item['parametersB'];
+      final Object? sizeBytes = item['sizeBytes'];
       models.add(ModelManifestEntry(
         id: id,
         file: fileValue,
@@ -128,6 +206,16 @@ class ModelManifest {
             : '',
         nCtx: nCtx is num ? nCtx.toInt() : 2048,
         license: item['license'] is String ? item['license']! as String : '',
+        displayName:
+            item['displayName'] is String ? item['displayName']! as String : null,
+        tier: ModelTier.parse(item['tier']),
+        parametersB: parametersB is num ? parametersB.toDouble() : 0,
+        sizeBytes: sizeBytes is num ? sizeBytes.toInt() : null,
+        source: ModelSource.parse(item['source']),
+        family: item['family'] is String ? item['family']! as String : '',
+        addedAt: item['addedAt'] is String ? item['addedAt']! as String : null,
+        verifiedAt:
+            item['verifiedAt'] is String ? item['verifiedAt']! as String : null,
       ));
     }
     return ModelManifest(

@@ -333,7 +333,7 @@ void llm_free(llm_ctx*);
 
 **不做**
 
-- 多轮长上下文压缩、工具调用、结构化输出、多模型热切换 UI。
+- 多轮长上下文压缩、工具调用、结构化输出（多模型切换 / 模型对比 / 会话存档见 §4.6）。
 - GPU 后端（Vulkan/CUDA/Metal）——第二阶段按平台逐个加。
 
 **验收标准（可量化，P1 结束时逐条打勾）**
@@ -350,6 +350,123 @@ void llm_free(llm_ctx*);
 | 8 | 可复现 | 干净 `windows-latest` runner 上从零构建成功并产出安装包 |
 
 > 指标 1/2/5 是估算区间，必须在你的目标机型上实测后回填，作为后续回归基线。
+
+---
+
+### 4.6 新增能力：模型切换 / 模型对比 / 会话存档
+
+> 背景：内测反馈"测试时不行、也没有聊天记录"。根因是当前包未接模型（对话页为占位），
+> 因此这三项按**新增需求**处理，纳入 P2 及后续阶段，不按缺陷修复。
+
+#### 4.6.1 模块边界与依赖方向
+
+| 能力 | 契约（`core_contract`） | 实现归属 | 依赖方向 | 删除后表现 |
+|---|---|---|---|---|
+| 模型切换 | `ModelCatalog`、`ModelInfo`、`ModelSwitchState` | `llm_runtime`（P2） | `llm_runtime` → `core_contract`（+ 可选 `DiagnosticsSink`） | `feature_chat` 用 `findOrNull` 拿不到 → 隐藏选择器，固定使用 manifest 默认模型 |
+| 模型对比 | 无新契约（复用 `ModelCatalog` + `LlmService`），对比结果自存 | **新模块 `feature_compare`**（P3.5） | `feature_compare` → `core_contract` + `core_ui` + `core_platform`；**禁止** import `llm_runtime` / `feature_chat` | 主导航少一个入口；`/compare` 路由随模块消失 |
+| 会话存档 | 无新契约（存档是 chat 内部数据） | `feature_chat`（P3） | `feature_chat` → `core_platform`（路径/日志）+ drift/sqlite | 删 chat 模块 → 会话与存档一起消失（符合预期） |
+
+硬约束保持不变：feature 之间不互引、feature 不引 `llm_runtime`、唯一装配点 `composition_root.dart`、
+所有跨模块调用走 `core_contract` 接口 + `findOrNull` 降级。
+
+#### 4.6.2 模型切换
+
+**manifest 字段扩展**（`models/manifest.json`，向后兼容：旧字段保留，新字段可缺省）：
+
+| 字段 | 说明 |
+|---|---|
+| `id` / `file` / `sha256` / `quantization` / `nCtx` / `license` | 既有字段 |
+| `displayName` | 展示名（如"Qwen2.5-0.5B 中文轻量"） |
+| `tier` | 档位：`tiny` / `light` / `standard` |
+| `parametersB` | 参数量（0.5 / 1.7） |
+| `sizeBytes` | 文件大小（导入时校验，防止错配） |
+| `source` | `bundled`（安装包自带）/ `imported`（用户导入）/ `download`（预留） |
+| `family` | `qwen` / `gemma` 等，只用于展示与筛选 |
+| `addedAt` / `verifiedAt` | 导入时间与最近一次校验通过时间 |
+
+**流程**（`ModelCatalog` 实现）：
+
+1. 发现：扫描 `<modelsDir>/*.gguf` + manifest 合并，未登记文件标记 `unverified`。
+2. 导入：文件选择器 → 复制到 models 目录（临时名）→ 流式 sha256 + 大小校验 → 写 manifest → 原子改名；失败清理临时文件。
+3. 卸载：先 `switchTo(其他模型)`，再删文件与 manifest 条目；正在使用的模型禁止删除。
+4. 切换：校验 → 释放旧 worker（`dispose`）→ 加载新 worker → 失败则回滚到旧模型并广播错误码
+   （`switchFailed` / `rollbackOk` / `rollbackFailed`）；并发切换请求串行化，重复点击直接拒绝。
+5. 状态广播：`idle → validating → switching → ready/error`，UI 全程禁用重复操作。
+
+**"未接模型"的根因说明**：当前安装包只带引擎、不带 GGUF；manifest 的 `default` 指向 `tiny-stories`，
+在无模型机器上会进入"模型缺失"降级。切换功能上线后，首次启动应引导导入/选择，而不是停在占位页。
+
+#### 4.6.3 模型对比
+
+**结论：默认串行（接力），不做并发加载。**
+
+| 方案 | 内存量级（Windows，0.5B Q4_K_M） | 评价 |
+|---|---|---|
+| 并发加载两个模型 | 单模型：权重 0.45 GB + KV（n_ctx 2048）≈ 24 MB + 运行时 ≈ 0.6 GB ≈ **1.1–1.3 GB**；双模型峰值 ≈ **2.0–2.4 GB** | 8 GB 机器上叠加 Flutter/系统后余量很小，且现有 `LlmService` 是单会话契约，需要新增多会话 API |
+| 串行（推荐） | 任一时刻只驻留 1 个模型，峰值 ≈ **1.1–1.3 GB** | 复用现有契约与 worker 生命周期，失败面最小；代价是对比总耗时 ≈ 两轮之和 |
+
+预算守卫（串行也保留）：切换前读可用物理内存；可用 < 2.5 GB 或模型文件 > 1.5 GB 时拒绝本次对比并给出提示，
+避免"对比到一半 OOM"。
+
+**执行流程**：`切换 A → 生成（流式）→ 采集指标 → 释放 → 切换 B → 生成 → 采集指标 → 恢复原模型`。
+同一 prompt 使用相同参数（temperature / nCtx / maxTokens），参数快照随结果一起落库，保证可复现。
+
+**记录指标**（两侧各一份）：首 token 延迟、tok/s、总耗时、输出 token 数、模型加载耗时（loadMs）、
+峰值 RSS（取 `DiagnosticsSink` 1 Hz 采样的最大值；无监控模块时记 null 并标注）、模型 id 与量化。
+
+**结果留存**：`feature_compare` 自建 `compare.sqlite`（同目录、同 sqlite 原生库），
+表 `compare_runs`（prompt、参数快照、两侧指标与文本、创建时间）。
+与 `feature_chat` 的 `chat.sqlite` 分开，模块删除互不牵连。
+
+#### 4.6.4 会话存档
+
+**存储选型对比**：
+
+| 方案 | 优点 | 缺点 | 结论 |
+|---|---|---|---|
+| **SQLite（drift）** | 结构化 schema、索引与全文检索、增量迁移、单文件、崩溃安全（WAL） | 引入 `sqlite3` 原生库（约 +2–4 MB）与 codegen；需要迁移管理 | **推荐**：会话/消息/对比结果都是关系型数据，且要搜索与分页 |
+| Hive | 纯 Dart、上手快 | 无 SQL 查询，搜索要全量遍历；迁移与并发写弱 | 不推荐（数据量上千条后检索吃力） |
+| JSONL（每会话一文件） | 无依赖、追加写简单、易导出 | 重命名/删除要重写文件；无索引；崩溃易留半行 | 不推荐做权威存储；只适合日志 |
+
+**推荐**：`drift + sqlite3_flutter_libs`，库文件 `<AppPaths.rootDir>/chat.sqlite`（WAL 模式）。
+表：`sessions(id, title, model_id, created_at, updated_at, pinned)`、
+`messages(id, session_id, role, content, metrics_json, created_at)`、`compare_runs` 见 §4.6.3。
+
+**与监控 JSONL 的关系**（避免两套存储打架）：
+
+- 定位不同：`chat.sqlite` 是**用户数据**（权威、不可丢、用户可删可导出）；`diagnostics/*.jsonl` 是**遥测**（可丢、自动轮转、默认不导出内容）。
+- 互不读取：监控面板不读聊天库；聊天页不读诊断文件。
+- 导出边界：诊断包**不含**会话内容；会话导出**不含**诊断日志。
+- 磁盘预算分开：DB 目标 ≤ 20 MB（万条消息量级）；诊断仍为 ≤ 50 MB / 7 天。
+
+**功能点**：自动保存（发送后 1 s 内落库，流式结束后更新指标）、会话列表按更新时间排序、
+重命名、删除（二次确认，级联删消息）、按标题/内容搜索（≥3 字符，LIKE + 索引）、
+单会话导出 Markdown/JSON、"清空全部会话"。
+
+#### 4.6.5 验收标准（可判定）
+
+**模型切换**
+
+1. manifest 含 ≥2 个模型时，对话页顶部出现模型选择器；切换成功后下一轮的推理记录 `model_id` 变为新值。
+2. 切换中显示进度且重复点击无效；人为把新模型 sha256 改错 → 切换失败并**回滚到旧模型**，提示错误码。
+3. 导入一个 ≥100 MB 的 GGUF：sha256 校验通过、列表出现、重启后仍存在；卸载后文件与条目同时消失。
+4. 连续切换 20 次，RSS 回落到首次切换后的 ±10%，无崩溃。
+
+**模型对比**
+
+1. 同一 prompt 选 A/B 两个模型 → 两列并排流式输出，两侧 token 数均 >0。
+2. 结果表含首 token、tok/s、总耗时、峰值 RSS、loadMs；参数快照与实际请求一致。
+3. 串行模式全程仅 1 个 worker 加载：对比期间峰值 RSS < 1.5 GB（0.5B Q4 + n_ctx 2048）。
+4. 可用内存不足 2.5 GB 或模型 >1.5 GB 时，拒绝并给出可读提示（不进入半途失败）。
+5. 对比记录重启后仍可查，可导出 Markdown 且无乱码。
+
+**会话存档**
+
+1. 发送消息后 1 s 内落库；强杀进程重启，会话标题、消息、模型 id、参数与指标完整。
+2. 会话列表按更新时间排序；重命名立即生效；删除后消息级联清除。
+3. 搜索"关键词"（≥3 字符）能命中标题或消息内容；无结果时显示空态而非报错。
+4. 导出单会话 Markdown 含角色、时间、指标；文件可被外部编辑器正常打开。
+5. 清空全部后 `chat.sqlite` 体积回落到 <100 KB；删除 `diagnostics/` 不影响会话；诊断包不含会话内容。
 
 ---
 
@@ -509,6 +626,8 @@ flutter build windows --release
 - `llm_runtime` 插件：Windows CPU 后端 + C 垫片 + isolate 流式输出 + 取消。
 - 模型：Qwen3-0.6B Q4_K_M；`models/manifest.json` + sha256 校验。
 - 安装包（Inno Setup 或 MSIX），模型随包安装到 `安装目录\models\`。
+- **多模型切换**（`ModelCatalog`：发现/导入/卸载/切换与回滚，见 §4.6.2）。
+- **会话存档**（`chat.sqlite`：自动保存、列表、重命名/删除、搜索、导出，见 §4.6.4）。
 - 体积门禁 + 引擎层 CI 测试（toy 模型）。
 - **退出标准**：§4.5 的 8 条全部通过；断网可用。
 - **风险**：解码速度不达标（老 CPU）→ 预案：降低 `n_ctx`、开启 AVX512 分支、或下探到 270M 模型；杀软误报 → 预案：签名或先内测。
@@ -518,6 +637,7 @@ flutter build windows --release
 - 明确 SKU 定义（full / lite / 行业定制版），每档的功能、模型、安装包体积。
 - 把"从 `main` 派生 `sku/*`、按六步删代码、三段验证"固化为 SOP（见开发计划 §1.4）。
 - 若出现"重原生依赖"的功能（OCR/语音/第二个后端），评估升级到**多壳（方案 E）**。
+- **模型对比**：新增可删除模块 `feature_compare`（同一 prompt 串行跑 A/B，并排展示与指标留存，见 §4.6.3）。
 - Windows 代码签名落地（或明确"内测阶段不签"）。
 - **退出标准**：每个 SKU 分支一条命令出包；产物可追溯到 commit；体积回归自动拦截。
 - **风险**：SKU 分支漂移（改了 main 忘了同步）—— 规定 sku 分支只做减法、按月重新派生，不双向合并。
@@ -571,6 +691,12 @@ flutter build windows --release
 | R9 | macOS runner 分钟消耗过快 | 成本 | 中 | Apple job 只在 tag 触发 + 全量缓存 |
 | R10 | 功能间隐式耦合（有人在 feature 里 import 另一个 feature） | 裁剪失效、循环依赖 | 中 | CI import 检查 + code review 规则 |
 | R11 | 社区 Flutter 推理包停更 | 阻塞 | 中 | 自建插件（本方案已内置该结论） |
+| R12 | 双模型并发导致内存峰值过高 | 8 GB 机器 OOM/被系统杀 | 中 | 默认**串行对比**；并发仅作为 ≥16 GB 机器的可选开关；加载前做可用内存守卫 |
+| R13 | 切换模型时 worker 未释放 / 回滚失败 | RSS 持续上涨、对话不可用 | 中 | 切换流程串行化 + 失败回滚 + 20 次切换压测纳入 CI |
+| R14 | 引入 sqlite 原生库导致构建/体积回归 | 体积超预算、CI 链接失败 | 中 | 统一用 `sqlite3_flutter_libs`；体积报告单列 sqlite；预算按 +4 MB 预留 |
+| R15 | 会话内容明文落盘引发隐私顾虑 | 用户/审计质疑 | 中 | 默认明文 + 明确文档说明；提供"清空全部"；导出前提示；加密列为后续决策 |
+| R16 | 存档 schema 迁移做错导致历史丢失 | 升级后会话为空 | 中 | drift 迁移测试（v1→v2 保留数据）；升级前自动备份 `chat.sqlite` 一份 |
+| R17 | llama.cpp b6000 模板不识别 Qwen3 的 `enable_thinking`，主档只输出 `<think>` 即 EOS | Qwen3 对话无可见正文；20 token 内结束 | 高（主档） | 升级引擎 tag 或 shim 显式 `enable_thinking=false`；触发条件与修复步骤见 `docs/待办-第一阶段收口.md` §5 |
 
 ---
 
@@ -590,6 +716,10 @@ flutter build windows --release
 | D10 | "离线"的定义 | 全程离线 / 允许联网更新模型与上报 | **第一阶段全程离线** | 影响架构（是否要下载器/更新器） |
 | D11 | 是否需要 Windows ARM64 / Linux | 是 / 否 | **暂时否** | 构建矩阵规模 |
 | D12 | 监控面板可见性与保留期 | 仅内部构建 / 全部用户可见；保留 7 天 / 30 天 | **全部可见但收在"设置→诊断"；保留 7 天且 ≤50 MB** | 支持成本、隐私与磁盘占用 |
+| D13 | 模型对比执行方式 | 并发双加载 / 串行接力 | **串行**（并发仅 ≥16 GB 可选，默认关闭） | 内存峰值与实现复杂度 |
+| D14 | 会话存档存储 | SQLite(drift) / Hive / JSONL | **SQLite（drift + sqlite3_flutter_libs）** | 检索能力、体积（+2–4 MB）、迁移成本 |
+| D15 | 会话是否加密 | 明文 / 加密（SQLCipher） | **v1 明文**，文档声明并提供清空；加密后置 | 实现成本与密钥管理 |
+| D16 | 模型导入范围 | 白名单（manifest 登记）/ 任意 GGUF | **任意 GGUF + 强制 sha256 与大小校验**（白名单仅用于推荐位） | 灵活性 vs 兼容性风险 |
 
 ---
 

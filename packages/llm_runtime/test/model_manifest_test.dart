@@ -104,4 +104,88 @@ void main() {
           .having((AppException e) => e.error, 'error', AppError.modelCorrupted)),
     );
   });
+
+  test('旧格式缺少新字段时使用兼容默认值', () async {
+    await writeManifest(validManifest());
+    final ModelManifest manifest = await ModelManifest.load(tempDir.path);
+    final ModelManifestEntry entry = manifest.defaultModel;
+    expect(entry.displayName, isNull);
+    expect(entry.title, 'tiny');
+    expect(entry.tier, ModelTier.standard);
+    expect(entry.source, ModelSource.bundled);
+    expect(entry.parametersB, 0);
+    expect(entry.sizeBytes, isNull);
+    expect(entry.family, isEmpty);
+  });
+
+  test('新字段可完整解析', () async {
+    await writeManifest(<String, Object?>{
+      ...validManifest(),
+      'models': <Object?>[
+        <String, Object?>{
+          'id': 'tiny',
+          'file': 'tiny.gguf',
+          'sha256': modelHash,
+          'quantization': 'Q4_K_M',
+          'nCtx': 4096,
+          'license': 'Apache-2.0',
+          'displayName': '测试主档',
+          'tier': 'standard',
+          'parametersB': 0.6,
+          'sizeBytes': 396705472,
+          'source': 'downloaded',
+          'family': 'qwen3',
+          'addedAt': '2026-12-28',
+          'verifiedAt': '2026-12-28',
+        },
+      ],
+    });
+    final ModelManifest manifest = await ModelManifest.load(tempDir.path);
+    final ModelManifestEntry entry = manifest.defaultModel;
+    expect(entry.title, '测试主档');
+    expect(entry.tier, ModelTier.standard);
+    expect(entry.parametersB, 0.6);
+    expect(entry.sizeBytes, 396705472);
+    expect(entry.source, ModelSource.downloaded);
+    expect(entry.family, 'qwen3');
+    expect(entry.addedAt, '2026-12-28');
+  });
+
+  test('save 后重新加载字段不丢失', () async {
+    await writeManifest(validManifest());
+    final ModelManifest manifest = await ModelManifest.load(tempDir.path);
+    final ModelManifest updated = manifest.copyWith(
+      models: <ModelManifestEntry>[
+        ModelManifestEntry(
+          id: 'tiny',
+          file: 'tiny.gguf',
+          sha256: modelHash,
+          quantization: 'F32',
+          nCtx: 512,
+          license: 'MIT',
+          displayName: '导入的模型',
+          tier: ModelTier.light,
+          parametersB: 0.5,
+          sizeBytes: await modelFile.length(),
+          source: ModelSource.imported,
+          family: 'qwen2.5',
+          addedAt: '2026-12-28',
+        ),
+      ],
+      defaultId: 'tiny',
+    );
+    await updated.save(tempDir.path);
+
+    final ModelManifest reloaded = await ModelManifest.load(tempDir.path);
+    final ModelManifestEntry entry = reloaded.defaultModel;
+    expect(entry.title, '导入的模型');
+    expect(entry.tier, ModelTier.light);
+    expect(entry.source, ModelSource.imported);
+    expect(entry.parametersB, 0.5);
+    expect(entry.family, 'qwen2.5');
+    // 写回的内容仍是合法清单，可继续校验。
+    final String path =
+        await ModelManifest.verifyModel(tempDir.path, entry);
+    expect(path, modelFile.path);
+  });
 }
